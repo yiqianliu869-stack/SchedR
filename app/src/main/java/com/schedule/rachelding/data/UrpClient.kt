@@ -24,12 +24,16 @@ internal class UrpClient(private val http: SchoolHttp) {
 
     @Synchronized fun captcha(): ByteArray {
         clear()
+        // 先建立登录页面会话，再在同一会话取验证码。不要提交缺失的令牌。
+        val login = Jsoup.parse(http.text("/login", publicPage=true))
+        val token = login.selectFirst("input[name=tokenValue], input#tokenValue")
+            ?.attr("value")?.takeIf { it.isNotBlank() }
+            ?: error("教务登录页缺少令牌，请刷新验证码")
         val image = http.request("/img/captcha.jpg",ref="/login",follow=false).use {
             check(it.isSuccessful && it.header("Content-Type").orEmpty().startsWith("image/")) { "验证码加载失败" }
             requireNotNull(it.body?.bytes()?.takeIf { bytes -> bytes.isNotEmpty() })
         }
-        val login = Jsoup.parse(http.text("/login", publicPage=true))
-        pendingToken = login.selectFirst("#tokenValue, input[name=tokenValue]")?.attr("value").orEmpty()
+        pendingToken = token
         return image
     }
 
@@ -46,6 +50,9 @@ internal class UrpClient(private val http: SchoolHttp) {
             lastResult = "教务登录 HTTP " + it.code
             when {
                 "badCaptcha" in location || "badCaptcha" in body -> error("验证码错误，请重新输入")
+                listOf("badToken", "invalidToken", "token验证失败", "令牌验证失败").any {
+                    location.contains(it, ignoreCase = true) || body.contains(it, ignoreCase = true)
+                } -> error("登录令牌失效，请刷新验证码后重试")
                 "badCredentials" in location || "badCredentials" in body -> error("学号或密码错误")
                 !it.isSuccessful && !it.isRedirect -> error(lastResult)
                 "/login" in location || "j_spring_security_check" in body -> error("登录未通过，请刷新验证码")
