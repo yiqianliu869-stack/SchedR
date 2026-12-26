@@ -16,9 +16,9 @@ import org.junit.Test
 class ExamAndReportsTest {
     private fun MockWebServer.signedIn(): UrpClient {
         val client = UrpClient(SchoolHttp(url("/").toString().trimEnd('/')))
+        enqueue(MockResponse().setBody("<input id='tokenValue' value='fixture'>"))
         enqueue(MockResponse().setHeader("Content-Type", "image/jpeg").setBody("image")
             .setHeader("Set-Cookie", "demo=value; Path=/"))
-        enqueue(MockResponse().setBody("<input id='tokenValue' value='fixture'>"))
         enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/home"))
         enqueue(MockResponse().setBody("课表"))
         client.captcha()
