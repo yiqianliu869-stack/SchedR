@@ -7,6 +7,20 @@ import org.junit.Test
 import java.time.Instant
 
 class SchoolClientTest {
+    @Test fun failedRefreshDiscardsPreviousToken() {
+        MockWebServer().use { server ->
+            val client = UrpClient(SchoolHttp(server.url("/").toString().trimEnd('/')))
+            server.enqueue(MockResponse().setBody("<input name='tokenValue' value='first'>"))
+            server.enqueue(MockResponse().setHeader("Content-Type","image/jpeg").setBody("image"))
+            server.enqueue(MockResponse().setBody("<html>missing token</html>"))
+            server.enqueue(MockResponse().setResponseCode(403))
+            client.captcha()
+            assertThrows(IllegalStateException::class.java) { client.captcha() }
+            assertThrows(LoginRequired::class.java) { client.login("demo","example","abcd") }
+            assertEquals(3, server.requestCount)
+        }
+    }
+
     @Test fun missingTokenBlocksSubmission() {
         MockWebServer().use { server ->
             val client = UrpClient(SchoolHttp(server.url("/").toString().trimEnd('/')))
