@@ -28,9 +28,9 @@ class SchoolRefreshTest {
     @Test fun classroomAndBothReportsStopAtLoginRedirect() {
         MockWebServer().use { server ->
             val client = UrpClient(SchoolHttp(server.url("/").toString().trimEnd('/')))
+            server.enqueue(MockResponse().setBody("<input id='tokenValue' value='fixture'>"))
             server.enqueue(MockResponse().setHeader("Content-Type", "image/jpeg").setBody("image")
                 .setHeader("Set-Cookie", "demo=value; Path=/"))
-            server.enqueue(MockResponse().setBody("<input id='tokenValue' value='fixture'>"))
             server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/home"))
             server.enqueue(MockResponse().setBody("课表"))
             client.captcha()
