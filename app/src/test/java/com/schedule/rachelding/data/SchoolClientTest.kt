@@ -7,6 +7,39 @@ import org.junit.Test
 import java.time.Instant
 
 class SchoolClientTest {
+    @Test fun missingTokenBlocksSubmission() {
+        MockWebServer().use { server ->
+            val client = UrpClient(SchoolHttp(server.url("/").toString().trimEnd('/')))
+            server.enqueue(MockResponse().setBody("<input name='tokenValue' value=' '>"))
+            server.enqueue(MockResponse().setResponseCode(400))
+            assertThrows(IllegalStateException::class.java) { client.captcha() }
+            assertThrows(LoginRequired::class.java) { client.login("demo","example","abcd") }
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test fun tokenErrorIsNotReportedAsPasswordError() {
+        MockWebServer().use { server ->
+            val client = UrpClient(SchoolHttp(server.url("/").toString().trimEnd('/')))
+            server.enqueue(MockResponse().setHeader("Set-Cookie", "demo=session; Path=/")
+                .setBody("<input name='tokenValue' value='fixture'>"))
+            server.enqueue(MockResponse().setHeader("Content-Type","image/jpeg").setBody("image"))
+            server.enqueue(MockResponse().setResponseCode(403).setBody("token验证失败 badCredentials"))
+            client.captcha()
+            val ex = assertThrows(IllegalStateException::class.java) { client.login("demo","example","abcd") }
+            assertTrue(ex.message.orEmpty().contains("令牌"))
+            assertEquals("/login", server.takeRequest().path)
+            val image = server.takeRequest()
+            assertEquals("/img/captcha.jpg", image.path)
+            assertEquals("demo=session", image.getHeader("Cookie"))
+            val post = server.takeRequest()
+            assertEquals("demo=session", post.getHeader("Cookie"))
+            assertTrue(post.body.readUtf8().contains("tokenValue=fixture"))
+            assertThrows(LoginRequired::class.java) { client.login("demo","example","abcd") }
+            assertEquals(3, server.requestCount)
+        }
+    }
+
     @Test fun formEncodingMatchesLegacyFixtures() {
         assertEquals("8CA7B8BBE6777CB1A2EF8B43832138F1", KingoCodec.encode("Test12","sample"))
         assertEquals("B86E70F5D5972F1EAAD63D3C7EB02D35", KingoCodec.encode("中文ABC","abcd"))
@@ -63,9 +96,9 @@ class SchoolClientTest {
     @Test fun mockSchoolLoginAndExpiry() {
         MockWebServer().use { server ->
             val client = UrpClient(SchoolHttp(server.url("/").toString().trimEnd('/')))
+            server.enqueue(MockResponse().setBody("<input id='tokenValue' value='fixture'>"))
             server.enqueue(MockResponse().setHeader("Content-Type","image/jpeg").setBody("image")
                 .setHeader("Set-Cookie","demo=value; Path=/"))
-            server.enqueue(MockResponse().setBody("<input id='tokenValue' value='fixture'>"))
             server.enqueue(MockResponse().setResponseCode(302).setHeader("Location","/home"))
             server.enqueue(MockResponse().setBody("课程"))
             server.enqueue(MockResponse().setResponseCode(401))
